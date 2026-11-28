@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../models/trajet.dart';
 import '../models/ville.dart';
 
 class TrajetService {
@@ -30,5 +31,32 @@ class TrajetService {
       'rdv': GeoPoint(rdv.latitude, rdv.longitude),
       'statut': 'ouvert',
     });
+  }
+
+
+  Future<List<Trajet>> rechercher({
+    required Ville depart,
+    required Ville arrivee,
+    required DateTime jour,
+  }) async {
+    final debutJour = DateTime(jour.year, jour.month, jour.day);
+    final finJour = debutJour.add(const Duration(days: 1));
+    final maintenant = DateTime.now();
+
+    final debut = maintenant.isAfter(debutJour) ? maintenant : debutJour;
+
+    final snap = await _db
+        .collection('trajets')
+        .where('depart', isEqualTo: depart.nom)
+        .where('arrivee', isEqualTo: arrivee.nom)
+        .where('dateHeure', isGreaterThanOrEqualTo: Timestamp.fromDate(debut))
+        .where('dateHeure', isLessThan: Timestamp.fromDate(finJour))
+        .orderBy('dateHeure')
+        .get();
+
+    return snap.docs
+        .map(Trajet.fromDoc)
+        .where((t) => t.statut == 'ouvert')
+        .toList();
   }
 }

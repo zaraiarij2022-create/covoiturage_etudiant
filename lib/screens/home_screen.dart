@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/villes_service.dart';
 import 'profile_screen.dart';
 import 'publish_screen.dart';
+import 'search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -50,6 +51,13 @@ class _HomeScreenState extends State<HomeScreen> {
               label: const Text('Proposer un trajet'),
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const PublishScreen())),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.search),
+              label: const Text('Chercher un trajet'),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const SearchScreen())),
             ),
           ],
         ),
