@@ -24,7 +24,7 @@ class AuthService {
     );
     final uid = cred.user!.uid;
 
-    // Profil public (visible par les autres utilisateurs)
+
     await _db.collection('users').doc(uid).set({
       'nom': nom.trim(),
       'photoUrl': null,
@@ -33,7 +33,7 @@ class AuthService {
       'nbAvis': 0,
     });
 
-    // Données privées : le téléphone n'est lisible que par son propriétaire
+
     await _db.collection('users_prive').doc(uid).set({
       'telephone': telephone.trim(),
     });

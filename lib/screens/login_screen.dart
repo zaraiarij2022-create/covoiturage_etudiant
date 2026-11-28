@@ -31,6 +31,17 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  static final RegExp _emailRegex = RegExp(
+    r'^[A-Za-z0-9._-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$',
+  );
+
+  bool _emailValide(String? v) => v != null && _emailRegex.hasMatch(v.trim());
+
+  static final RegExp _nomRegex = RegExp(
+    r"^[A-Za-zÀ-ÖØ-öø-ÿ]+([ '\-][A-Za-zÀ-ÖØ-öø-ÿ]+)*$",
+  );
+  bool _nomValide(String? v) => v != null && _nomRegex.hasMatch(v.trim());
+
   String _message(FirebaseAuthException e) {
     switch (e.code) {
       case 'invalid-email':
@@ -97,15 +108,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextFormField(
                       controller: _nom,
                       decoration: const InputDecoration(labelText: 'Nom'),
-                      validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Nom requis' : null,
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return 'Nom requis';
+                        if (!_nomValide(v)) return 'Le nom ne doit contenir que des lettres';
+                        return null;
+                      },
                     ),
                     TextFormField(
                       controller: _telephone,
                       keyboardType: TextInputType.phone,
                       decoration:
                       const InputDecoration(labelText: 'Téléphone'),
-                      validator: (v) => (v == null || v.trim().length < 8)
+                      validator: (v) => (v == null || v.trim().length < 8 || v.trim().length > 8)
                           ? 'Numéro invalide'
                           : null,
                     ),
@@ -114,9 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(labelText: 'E-mail'),
-                    validator: (v) => (v == null || !v.contains('@'))
-                        ? 'E-mail invalide'
-                        : null,
+                    validator: (v) => _emailValide(v) ? null : 'E-mail invalide',
                   ),
                   TextFormField(
                     controller: _password,
