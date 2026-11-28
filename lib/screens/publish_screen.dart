@@ -8,6 +8,8 @@ import '../services/profil_service.dart';
 import '../services/trajet_service.dart';
 import '../services/villes_service.dart';
 
+import 'profile_screen.dart';
+
 class PublishScreen extends StatefulWidget {
   const PublishScreen({super.key});
 
@@ -30,6 +32,7 @@ class _PublishScreenState extends State<PublishScreen> {
   bool _chargement = true;
   bool _envoi = false;
   String? _erreur;
+  bool _vehiculeManquant = false;
 
   @override
   void initState() {
@@ -99,8 +102,10 @@ class _PublishScreenState extends State<PublishScreen> {
     try {
       final profil = await ProfilService().lire();
       if (profil['vehicule'] == null) {
-        setState(() =>
-        _erreur = "Renseignez d'abord votre véhicule dans votre profil.");
+        setState(() {
+          _vehiculeManquant = true;
+          _erreur = "Renseignez d'abord votre véhicule dans votre profil.";
+        });
         return;
       }
       await TrajetService().publier(
@@ -281,9 +286,23 @@ class _PublishScreenState extends State<PublishScreen> {
             if (_erreur != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(_erreur!,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_erreur!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
+                    if (_vehiculeManquant)
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ProfileScreen()),
+                        ),
+                        child: const Text('Ouvrir mon profil'),
+                      ),
+                  ],
+                ),
               ),
             const SizedBox(height: 12),
             FilledButton(
