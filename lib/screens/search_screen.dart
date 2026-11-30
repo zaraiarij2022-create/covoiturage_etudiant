@@ -6,6 +6,7 @@ import '../models/trajet.dart';
 import '../models/ville.dart';
 import '../services/trajet_service.dart';
 import '../services/villes_service.dart';
+import 'trajet_detail_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -187,8 +188,9 @@ class _SearchScreenState extends State<SearchScreen> {
             isThreeLine: true,
             trailing: Text('${_prix(t.prix)} DT',
                 style: Theme.of(context).textTheme.titleMedium),
-            onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Détail du trajet : étape suivante')),
+            onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => TrajetDetailScreen(trajetId: t.id),
+              ),
             ),
           ),
         );
