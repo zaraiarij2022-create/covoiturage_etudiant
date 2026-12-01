@@ -6,6 +6,7 @@ import '../services/villes_service.dart';
 import 'profile_screen.dart';
 import 'publish_screen.dart';
 import 'search_screen.dart';
+import 'mes_trajets_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -58,6 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
               label: const Text('Chercher un trajet'),
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const SearchScreen())),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.list_alt),
+              label: const Text('Mes trajets'),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const MesTrajetsScreen())),
             ),
           ],
         ),

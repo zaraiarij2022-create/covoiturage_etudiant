@@ -59,4 +59,17 @@ class TrajetService {
         .where((t) => t.statut == 'ouvert')
         .toList();
   }
+
+  Stream<List<Trajet>> mesTrajets() {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return _db
+        .collection('trajets')
+        .where('conducteur', isEqualTo: uid)
+        .snapshots()
+        .map((q) {
+      final liste = q.docs.map(Trajet.fromDoc).toList();
+      liste.sort((a, b) => b.dateHeure.compareTo(a.dateHeure));
+      return liste;
+    });
+  }
 }

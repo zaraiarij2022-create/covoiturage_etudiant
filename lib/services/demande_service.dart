@@ -31,6 +31,11 @@ class DemandeService {
       .snapshots()
       .map((q) => q.docs.map(Demande.fromDoc).toList());
 
+  Stream<List<Demande>> mesReservations() => _db
+      .collectionGroup('demandes')
+      .where('passagerId', isEqualTo: _uid)
+      .snapshots()
+      .map((q) => q.docs.map(Demande.fromDoc).toList());
 
   Future<void> demander(Trajet t, int places) async {
     if (t.conducteur == _uid) {
