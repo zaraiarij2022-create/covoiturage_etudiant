@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import '../models/demande.dart';
 import '../models/trajet.dart';
 import '../services/demande_service.dart';
+import '../services/position_service.dart';
+import 'suivi_screen.dart';
 
 Future<void> _executer(BuildContext context, Future<void> Function() action,
     String succes) async {
@@ -15,6 +17,8 @@ Future<void> _executer(BuildContext context, Future<void> Function() action,
     await action();
     messenger.showSnackBar(SnackBar(content: Text(succes)));
   } on DemandeException catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+  } on PositionException catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
   } catch (_) {
     messenger
@@ -62,7 +66,10 @@ class TrajetDetailScreen extends StatelessWidget {
                 children: [
                   Chip(label: Text('${t.placesRestantes} place(s) restante(s)')),
                   const SizedBox(width: 8),
-                  Chip(label: Text('${t.prix.toStringAsFixed(t.prix % 1 == 0 ? 0 : 2)} DT')),
+                  Chip(
+                    label: Text(
+                        '${t.prix.toStringAsFixed(t.prix % 1 == 0 ? 0 : 2)} DT'),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -135,6 +142,8 @@ class _Conducteur extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------- PASSAGER
+
 class _SectionPassager extends StatefulWidget {
   final Trajet t;
   const _SectionPassager({required this.t});
@@ -172,29 +181,48 @@ class _SectionPassagerState extends State<_SectionPassager> {
             OutlinedButton(
               onPressed: _envoi
                   ? null
-                  : () => _lancer(() => _service.annuler(t.id), 'Demande annulée'),
+                  : () => _lancer(
+                      () => _service.annuler(t.id), 'Demande annulée'),
               child: const Text('Annuler ma demande'),
             ),
           ]);
         }
+
         if (statut == 'acceptee') {
-          return Column(children: [
-            ListTile(
-              leading: const Icon(Icons.check_circle, color: Colors.green),
-              title: Text('Réservation acceptée (${d!.places} place(s))'),
-              subtitle: Text(
-                  'Téléphone du conducteur : ${d.telephoneConducteur ?? '—'}'),
-            ),
-            OutlinedButton(
-              onPressed: _envoi
-                  ? null
-                  : () => _lancer(
-                      () => _service.annuler(t.id), 'Réservation annulée'),
-              child: const Text('Annuler ma réservation'),
-            ),
-          ]);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.check_circle, color: Colors.green),
+                title: Text('Réservation acceptée (${d!.places} place(s))'),
+                subtitle: Text(
+                    'Téléphone du conducteur : ${d.telephoneConducteur ?? '—'}'),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.directions_car),
+                label: const Text('Suivre le conducteur'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SuiviScreen(trajetId: t.id, rdv: t.rdv),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _envoi
+                    ? null
+                    : () => _lancer(
+                        () => _service.annuler(t.id), 'Réservation annulée'),
+                child: const Text('Annuler ma réservation'),
+              ),
+            ],
+          );
         }
-        final indispo = t.placesRestantes <= 0 || !t.dateHeure.isAfter(DateTime.now());
+
+        // Pas de demande, refusée ou annulée : on peut réserver
+        final indispo =
+            t.placesRestantes <= 0 || !t.dateHeure.isAfter(DateTime.now());
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -215,8 +243,8 @@ class _SectionPassagerState extends State<_SectionPassager> {
             FilledButton(
               onPressed: (_envoi || indispo)
                   ? null
-                  : () => _lancer(() => _service.demander(t, _places),
-                  'Demande envoyée'),
+                  : () => _lancer(
+                      () => _service.demander(t, _places), 'Demande envoyée'),
               child: Text(indispo ? 'Indisponible' : 'Réserver'),
             ),
           ],
@@ -225,6 +253,8 @@ class _SectionPassagerState extends State<_SectionPassager> {
     );
   }
 }
+
+// --------------------------------------------------------------- CONDUCTEUR
 
 class _SectionConducteur extends StatefulWidget {
   final Trajet t;
@@ -237,25 +267,14 @@ class _SectionConducteur extends StatefulWidget {
 class _SectionConducteurState extends State<_SectionConducteur> {
   final _service = DemandeService();
 
-  String _libelle(String s) {
-    switch (s) {
-      case 'acceptee':
-        return 'Acceptée';
-      case 'refusee':
-        return 'Refusée';
-      case 'annulee':
-        return 'Annulée';
-      default:
-        return 'En attente';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = widget.t;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _PartagePosition(t: t),
+        const SizedBox(height: 16),
         Text('Demandes reçues',
             style: Theme.of(context).textTheme.titleMedium),
         StreamBuilder<List<Demande>>(
@@ -279,13 +298,14 @@ class _SectionConducteurState extends State<_SectionConducteur> {
                 return Card(
                   child: ListTile(
                     title: Text('${d.passagerNom} · ${d.places} place(s)'),
-                    subtitle: Text(_libelle(d.statut)),
+                    subtitle: Text(d.libelle),
                     trailing: d.statut == 'en_attente'
                         ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.check, color: Colors.green),
+                          icon: const Icon(Icons.check,
+                              color: Colors.green),
                           onPressed: () => _executer(
                               context,
                                   () => _service.accepter(t.id, d.id),
@@ -308,6 +328,60 @@ class _SectionConducteurState extends State<_SectionConducteur> {
           },
         ),
       ],
+    );
+  }
+}
+
+class _PartagePosition extends StatelessWidget {
+  final Trajet t;
+  const _PartagePosition({required this.t});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final memeJour = now.year == t.dateHeure.year &&
+        now.month == t.dateHeure.month &&
+        now.day == t.dateHeure.day;
+
+    return ValueListenableBuilder<String?>(
+      valueListenable: PositionService.instance.trajetActif,
+      builder: (context, actif, _) {
+        final enCours = actif == t.id;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  enCours ? 'Partage de position actif' : 'Suivi en direct',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (!memeJour && !enCours)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text('Disponible le jour du départ.'),
+                  ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  icon: Icon(enCours ? Icons.stop : Icons.play_arrow),
+                  label: Text(
+                      enCours ? 'Arrêter le partage' : 'Démarrer le partage'),
+                  onPressed: enCours
+                      ? () => _executer(context,
+                      PositionService.instance.arreter, 'Partage arrêté')
+                      : memeJour
+                      ? () => _executer(
+                      context,
+                          () => PositionService.instance.demarrer(t.id),
+                      'Partage démarré')
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

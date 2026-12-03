@@ -3,15 +3,16 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../models/ai_resultat.dart';
 import '../models/ville.dart';
 import '../services/profil_service.dart';
 import '../services/trajet_service.dart';
 import '../services/villes_service.dart';
-
 import 'profile_screen.dart';
 
 class PublishScreen extends StatefulWidget {
-  const PublishScreen({super.key});
+  final AiResultat? initial;
+  const PublishScreen({super.key, this.initial});
 
   @override
   State<PublishScreen> createState() => _PublishScreenState();
@@ -28,11 +29,12 @@ class _PublishScreenState extends State<PublishScreen> {
   TimeOfDay? _heure;
   int _places = 3;
   LatLng? _rdv;
+  final Set<String> _incertains = {};
 
   bool _chargement = true;
   bool _envoi = false;
-  String? _erreur;
   bool _vehiculeManquant = false;
+  String? _erreur;
 
   @override
   void initState() {
@@ -49,12 +51,57 @@ class _PublishScreenState extends State<PublishScreen> {
   Future<void> _chargerVilles() async {
     try {
       final v = await VillesService().liste();
-      if (mounted) setState(() => _villes = v);
+      if (mounted) {
+        setState(() {
+          _villes = v;
+          _appliquerInitial();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _erreur = 'Impossible de charger les villes.');
     } finally {
       if (mounted) setState(() => _chargement = false);
     }
+  }
+
+  /// Pré-remplit le formulaire avec la réponse (vérifiée) de l'IA.
+  void _appliquerInitial() {
+    final r = widget.initial;
+    if (r == null) return;
+    Ville? trouve(Ville? v) {
+      if (v == null) return null;
+      for (final x in _villes) {
+        if (x.id == v.id) return x;
+      }
+      return null;
+    }
+
+    _depart = trouve(r.depart);
+    _arrivee = trouve(r.arrivee);
+    _date = r.date;
+    _heure = r.heure;
+    if (r.places != null) _places = r.places!;
+    if (r.prix != null) {
+      _prix.text =
+      r.prix! % 1 == 0 ? r.prix!.toStringAsFixed(0) : r.prix!.toString();
+    }
+    _incertains
+      ..clear()
+      ..addAll(r.incertains);
+  }
+
+  InputDecoration _deco(String label, String champ, {String? suffix}) {
+    final douteux = _incertains.contains(champ);
+    return InputDecoration(
+      labelText: label,
+      suffixText: suffix,
+      helperText: douteux ? 'À vérifier ou compléter' : null,
+      helperStyle: const TextStyle(color: Colors.orange),
+      enabledBorder: douteux
+          ? const UnderlineInputBorder(
+          borderSide: BorderSide(color: Colors.orange, width: 2))
+          : null,
+    );
   }
 
   Future<void> _choisirDate() async {
@@ -65,7 +112,12 @@ class _PublishScreenState extends State<PublishScreen> {
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 90)),
     );
-    if (d != null) setState(() => _date = d);
+    if (d != null) {
+      setState(() {
+        _date = d;
+        _incertains.remove('date');
+      });
+    }
   }
 
   Future<void> _choisirHeure() async {
@@ -73,7 +125,12 @@ class _PublishScreenState extends State<PublishScreen> {
       context: context,
       initialTime: _heure ?? TimeOfDay.now(),
     );
-    if (h != null) setState(() => _heure = h);
+    if (h != null) {
+      setState(() {
+        _heure = h;
+        _incertains.remove('heure');
+      });
+    }
   }
 
   Future<void> _publier() async {
@@ -95,9 +152,32 @@ class _PublishScreenState extends State<PublishScreen> {
     }
     final prix = double.parse(_prix.text.trim().replaceAll(',', '.'));
 
+    // Formulaire pré-rempli par l'IA : confirmation explicite obligatoire.
+    if (widget.initial != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Confirmer la publication'),
+          content: Text(_apercu()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Modifier'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Publier'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+
     setState(() {
       _envoi = true;
       _erreur = null;
+      _vehiculeManquant = false;
     });
     try {
       final profil = await ProfilService().lire();
@@ -143,6 +223,7 @@ class _PublishScreenState extends State<PublishScreen> {
     final centre = _depart != null
         ? LatLng(_depart!.lat, _depart!.lng)
         : const LatLng(34.0, 9.0);
+    final orange = const BorderSide(color: Colors.orange, width: 2);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Proposer un trajet')),
@@ -153,10 +234,21 @@ class _PublishScreenState extends State<PublishScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (widget.initial != null)
+              Card(
+                color: Theme.of(context).colorScheme.tertiaryContainer,
+                child: const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text(
+                    "Formulaire pré-rempli par l'IA. Vérifiez chaque champ, "
+                        "surtout ceux signalés en orange. Rien n'est publié "
+                        "tant que vous n'avez pas confirmé.",
+                  ),
+                ),
+              ),
             DropdownButtonFormField<Ville>(
               initialValue: _depart,
-              decoration:
-              const InputDecoration(labelText: 'Ville de départ'),
+              decoration: _deco('Ville de départ', 'depart'),
               items: _villes
                   .map((v) =>
                   DropdownMenuItem(value: v, child: Text(v.nom)))
@@ -164,18 +256,21 @@ class _PublishScreenState extends State<PublishScreen> {
               onChanged: (v) => setState(() {
                 _depart = v;
                 _rdv = null;
+                _incertains.remove('depart');
               }),
               validator: (v) => v == null ? 'Choisissez une ville' : null,
             ),
             DropdownButtonFormField<Ville>(
               initialValue: _arrivee,
-              decoration:
-              const InputDecoration(labelText: "Ville d'arrivée"),
+              decoration: _deco("Ville d'arrivée", 'arrivee'),
               items: _villes
                   .map((v) =>
                   DropdownMenuItem(value: v, child: Text(v.nom)))
                   .toList(),
-              onChanged: (v) => setState(() => _arrivee = v),
+              onChanged: (v) => setState(() {
+                _arrivee = v;
+                _incertains.remove('arrivee');
+              }),
               validator: (v) {
                 if (v == null) return 'Choisissez une ville';
                 if (v.id == _depart?.id) {
@@ -189,6 +284,9 @@ class _PublishScreenState extends State<PublishScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: _incertains.contains('date') ? orange : null,
+                    ),
                     icon: const Icon(Icons.calendar_today),
                     label: Text(_date == null
                         ? 'Date'
@@ -199,9 +297,13 @@ class _PublishScreenState extends State<PublishScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: _incertains.contains('heure') ? orange : null,
+                    ),
                     icon: const Icon(Icons.access_time),
-                    label: Text(
-                        _heure == null ? 'Heure' : _heure!.format(context)),
+                    label: Text(_heure == null
+                        ? 'Heure'
+                        : _heure!.format(context)),
                     onPressed: _choisirHeure,
                   ),
                 ),
@@ -209,24 +311,25 @@ class _PublishScreenState extends State<PublishScreen> {
             ),
             DropdownButtonFormField<int>(
               initialValue: _places,
-              decoration:
-              const InputDecoration(labelText: 'Places disponibles'),
+              decoration: _deco('Places disponibles', 'places'),
               items: [1, 2, 3, 4]
                   .map((n) =>
                   DropdownMenuItem(value: n, child: Text('$n')))
                   .toList(),
-              onChanged: (n) => setState(() => _places = n ?? 3),
+              onChanged: (n) => setState(() {
+                _places = n ?? 3;
+                _incertains.remove('places');
+              }),
             ),
             TextFormField(
               controller: _prix,
               keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                  labelText: 'Prix par place', suffixText: 'DT'),
-              onChanged: (_) => setState(() {}),
+              decoration: _deco('Prix par place', 'prix', suffix: 'DT'),
+              onChanged: (_) => setState(() => _incertains.remove('prix')),
               validator: (v) {
-                final p =
-                double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+                final p = double.tryParse(
+                    (v ?? '').trim().replaceAll(',', '.'));
                 return (p == null || p <= 0) ? 'Prix invalide' : null;
               },
             ),
@@ -244,7 +347,8 @@ class _PublishScreenState extends State<PublishScreen> {
                     initialCenter: centre,
                     initialZoom: _depart != null ? 12 : 6,
                     interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      flags:
+                      InteractiveFlag.all & ~InteractiveFlag.rotate,
                     ),
                     onTap: (_, point) => setState(() => _rdv = point),
                   ),
